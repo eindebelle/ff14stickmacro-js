@@ -20,9 +20,9 @@
   </a>
 </h1>
 
-表示する画像を選択
+表示する画像を選択（複数選択可）
 <div>
-  <input type="file" id="image-file" accept="image/*"><br><br>
+  <input type="file" id="image-file" accept="image/*" multiple><br><br>
   スケール:
   <select id="scale-mode">
     <option value="fit">フィット（縦横比維持）</option>
@@ -35,12 +35,19 @@
   &nbsp;
   最大高さ: <input type="number" id="max-height" value="480" min="100" max="2160" style="width:60px"> px
 </div>
+<div>
+  <button id="btn-prev" disabled>&laquo; 前へ</button>
+  <span id="image-label">画像未選択</span>
+  <button id="btn-next" disabled>次へ &raquo;</button>
+</div>
 <hr>
 <video id="video"></video>
 <div>
   <button id="btn-pinp" disabled>ピクチャーインピクチャーで表示</button>
   <br>
   または、右クリックしてピクチャーインピクチャーで表示
+  <br>
+  ピクチャーインピクチャー表示中は、メディアコントロール（キーボードメディアキーや通知など）の「前/次のトラック」操作でページ送りできます。
 </div>
 <div id="debug"></div>
 <canvas id="canvas" style="display:none;"></canvas>
