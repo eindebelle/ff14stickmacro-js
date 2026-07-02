@@ -101,9 +101,9 @@
     <option value="original">オリジナルサイズ</option>
   </select>
   &nbsp;
-  最大幅: <input type="number" id="max-width" value="640" min="100" max="3840" style="width:60px"> px
+  最大幅: <input type="number" id="max-width" value="1920" min="100" max="3840" style="width:60px"> px
   &nbsp;
-  最大高さ: <input type="number" id="max-height" value="480" min="100" max="2160" style="width:60px"> px
+  最大高さ: <input type="number" id="max-height" value="1080" min="100" max="2160" style="width:60px"> px
 </div>
 <div>
   <button id="btn-prev" disabled>&laquo; 前へ</button>
@@ -118,7 +118,6 @@
 </div>
 <hr>
 
-<video id="video"></video>
 <div>
   <button id="btn-pinp" disabled>ピクチャーインピクチャーで表示</button>
   <br>
@@ -126,6 +125,7 @@
   <br>
   ピクチャーインピクチャー表示中は、メディアコントロール（キーボードメディアキーや通知など）の「前/次のトラック」操作でページ送りできます。
 </div>
+<video id="video"></video>
 <div id="debug"></div>
 <canvas id="canvas" style="display:none;"></canvas>
 </body>
