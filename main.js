@@ -1,4 +1,91 @@
 let FONT = '24px "M PLUS 1p"';
+const STORAGE_KEY = "ff14stickmacro.savedMacros";
+
+function read_saved_macros(){
+    const stored = localStorage.getItem( STORAGE_KEY );
+    if( stored === null ){
+        return [];
+    }
+    const macros = JSON.parse( stored );
+    if( !Array.isArray( macros ) || !macros.every( ( item ) =>
+        item && typeof item.name === "string" && item.name.trim() !== "" &&
+        typeof item.macro === "string" && typeof item.position === "string" &&
+        typeof item.keyword === "string"
+    ) ){
+        throw new Error( "保存データの形式が正しくありません。" );
+    }
+    return macros;
+}
+
+function update_saved_macros( macros, selectedName = "" ){
+    const select = document.querySelector( "#saved-macros" );
+    select.replaceChildren( new Option( "選択してください", "" ) );
+    for( const macro of macros ){
+        select.add( new Option( macro.name, macro.name ) );
+    }
+    select.value = selectedName;
+}
+
+function storage_error( error ){
+    console.error( "マクロの保存データを操作できませんでした。", error );
+    alert( "マクロの保存データを操作できませんでした。ブラウザの保存設定や保存データを確認してください。" );
+}
+
+function save_macro(){
+    const name = document.querySelector( "#save-name" ).value.trim();
+    if( !name ){
+        alert( "保存名を入力してください。" );
+        return;
+    }
+    try{
+        const macros = read_saved_macros();
+        const index = macros.findIndex( ( item ) => item.name === name );
+        if( index !== -1 && !confirm( `「${name}」を上書きしますか？` ) ){
+            return;
+        }
+        const macro = {
+            name,
+            macro: document.querySelector( "#macro" ).value,
+            position: document.querySelector( "#position" ).value,
+            keyword: document.querySelector( "#keyword" ).value
+        };
+        if( index === -1 ){
+            macros.push( macro );
+        }else{
+            macros[index] = macro;
+        }
+        localStorage.setItem( STORAGE_KEY, JSON.stringify( macros ) );
+        document.querySelector( "#save-name" ).value = name;
+        update_saved_macros( macros, name );
+    }catch( error ){
+        storage_error( error );
+    }
+}
+
+function load_macro(){
+    const name = document.querySelector( "#saved-macros" ).value;
+    if( !name ){
+        alert( "読み込むマクロを選択してください。" );
+        return;
+    }
+    let macros;
+    try{
+        macros = read_saved_macros();
+    }catch( error ){
+        storage_error( error );
+        return;
+    }
+    const macro = macros.find( ( item ) => item.name === name );
+    if( !macro ){
+        alert( "選択したマクロが見つかりません。ページを再読み込みしてください。" );
+        return;
+    }
+    document.querySelector( "#macro" ).value = macro.macro;
+    document.querySelector( "#position" ).value = macro.position;
+    document.querySelector( "#keyword" ).value = macro.keyword;
+    document.querySelector( "#save-name" ).value = macro.name;
+    draw();
+}
 
 /**
  * 指定キーワードをハイライトしながら1行表示する
@@ -98,6 +185,14 @@ function draw(){
 
 
 window.addEventListener( "load", ( ev ) => {
+    document.querySelector( "#btn-save" ).addEventListener( "click", save_macro );
+    document.querySelector( "#btn-load" ).addEventListener( "click", load_macro );
+    try{
+        update_saved_macros( read_saved_macros() );
+    }catch( error ){
+        storage_error( error );
+    }
+
     let video = document.querySelector( "#video" );
     video.srcObject = document.querySelector( "#canvas" ).captureStream();
     video.muted = true;
