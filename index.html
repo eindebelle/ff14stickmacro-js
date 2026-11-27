@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FF14 Sticky Macro.js</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -9,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p&family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&display=swap"
         rel="stylesheet">
 
+  <link rel="stylesheet" href="style.css">
   <script src="main.js"></script>
 </head>
 <body>
@@ -20,53 +22,73 @@
   </a>
 </h1>
 
-マクロをペースト＆編集
-<div>
-  <textarea id="macro" rows="5" cols="80"></textarea><br>
-  ポジション: <select id="position">
-  <option></option>
-  <option>MT</option>
-  <option>ST</option>
-  <option>H1</option>
-  <option>H2</option>
-  <option>D1</option>
-  <option>D2</option>
-  <option>D3</option>
-  <option>D4</option>
-</select>
-  第2キーワード: <select id="keyword">
-  <option></option>
-  <option>T</option>
-  <option>H</option>
-  <option>D</option>
-  <option>TH</option>
-  <option>PH</option>
-  <option>BH</option>
-  <option>DPS</option>
-</select>
-
-</div>
-<div>
-  <label for="save-name">保存名:</label>
-  <input id="save-name" type="text">
-  <button id="btn-save" type="button">保存</button>
-</div>
-<div>
-  <label for="saved-macros">保存したマクロ:</label>
-  <select id="saved-macros">
-    <option value="">選択してください</option>
-  </select>
-  <button id="btn-load" type="button">読み込み</button>
-</div>
-<hr>
-<video id="video"></video>
-<div>
-  <button id="btn-pinp">ピクチャーインピクチャーで表示</button>
-  <br>
-  または、右クリックしてピクチャーインピクチャーで表示
-</div>
-<div id="debug">
-</div>
-<canvas id="canvas" style="display:none;"></canvas>
+<main>
+  <section class="panel">
+    <label class="section-title" for="macro">マクロをペースト＆編集</label>
+    <textarea id="macro" rows="5" cols="80"></textarea>
+    <div class="settings">
+      <div class="field">
+        <label for="position">ポジション</label>
+        <select id="position">
+          <option></option>
+          <option>MT</option>
+          <option>ST</option>
+          <option>H1</option>
+          <option>H2</option>
+          <option>D1</option>
+          <option>D2</option>
+          <option>D3</option>
+          <option>D4</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="keyword">第2キーワード</label>
+        <select id="keyword">
+          <option></option>
+          <option>T</option>
+          <option>H</option>
+          <option>D</option>
+          <option>TH</option>
+          <option>PH</option>
+          <option>BH</option>
+          <option>DPS</option>
+        </select>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 class="section-title">マクロの保存・読み込み</h2>
+    <div class="storage-grid">
+      <div class="field">
+        <label for="save-name">保存名</label>
+        <div class="control-row">
+          <input id="save-name" type="text">
+          <button id="btn-save" type="button">保存</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="saved-macros">保存したマクロ</label>
+        <div class="control-row">
+          <select id="saved-macros">
+            <option value="">選択してください</option>
+          </select>
+          <button id="btn-load" type="button">読み込み</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 class="section-title">プレビュー</h2>
+    <div class="preview">
+      <video id="video"></video>
+    </div>
+    <div class="preview-actions">
+      <button id="btn-pinp" class="primary">ピクチャーインピクチャーで表示</button>
+      <p>または、右クリックしてピクチャーインピクチャーで表示</p>
+    </div>
+  </section>
+  <div id="debug"></div>
+  <canvas id="canvas" style="display:none;"></canvas>
+</main>
 </body>
 </html>
