@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FF14 Sticky Image.js</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -9,76 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p&family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&display=swap"
         rel="stylesheet">
 
-  <style>
-    #thumbnail-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 8px;
-      margin: 8px 0;
-      max-height: 320px;
-      overflow-y: auto;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      background: #f7f7f7;
-    }
-    .thumbnail-item {
-      position: relative;
-      width: 120px;
-      cursor: grab;
-      border: 2px solid transparent;
-      border-radius: 4px;
-      background: #fff;
-      padding: 4px;
-      box-sizing: border-box;
-      user-select: none;
-    }
-    .thumbnail-item.selected {
-      border-color: #4a90e2;
-      box-shadow: 0 0 4px rgba(74, 144, 226, 0.7);
-    }
-    .thumbnail-item.dragging {
-      opacity: 0.4;
-    }
-    .thumbnail-item.drag-over {
-      border-color: #e2a04a;
-    }
-    .thumbnail-img {
-      display: block;
-      width: 100%;
-      height: 80px;
-      object-fit: contain;
-      background: #222;
-      border-radius: 2px;
-    }
-    .thumbnail-name {
-      font-size: 11px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 4px;
-      text-align: center;
-    }
-    .thumbnail-delete {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 20px;
-      height: 20px;
-      line-height: 18px;
-      padding: 0;
-      border: none;
-      border-radius: 50%;
-      background: rgba(0, 0, 0, 0.6);
-      color: #fff;
-      cursor: pointer;
-      font-size: 12px;
-    }
-    .thumbnail-delete:hover {
-      background: rgba(200, 0, 0, 0.8);
-    }
-  </style>
-
+  <link rel="stylesheet" href="style.css">
   <script src="main_pic.js"></script>
 </head>
 <body>
@@ -90,43 +22,74 @@
   </a>
 </h1>
 
-表示する画像を選択（複数選択可）
-<div>
-  <input type="file" id="image-file" accept="image/*" multiple><br><br>
-  スケール:
-  <select id="scale-mode">
-    <option value="fit">フィット（縦横比維持）</option>
-    <option value="fill">フィル（縦横比維持・クロップ）</option>
-    <option value="stretch">ストレッチ（縦横比無視）</option>
-    <option value="original">オリジナルサイズ</option>
-  </select>
-  &nbsp;
-  最大幅: <input type="number" id="max-width" value="1920" min="100" max="3840" style="width:60px"> px
-  &nbsp;
-  最大高さ: <input type="number" id="max-height" value="1080" min="100" max="2160" style="width:60px"> px
-</div>
-<div>
-  <button id="btn-prev" disabled>&laquo; 前へ</button>
-  <span id="image-label">画像未選択</span>
-  <button id="btn-next" disabled>次へ &raquo;</button>
-  &nbsp;
-  <button id="btn-clear-all" disabled>すべて削除</button>
-</div>
-<div>
-  画像一覧（クリックで選択、ドラッグ&amp;ドロップで並べ替え、✕で削除）
-  <div id="thumbnail-list"></div>
-</div>
-<hr>
-
-<div>
-  <button id="btn-pinp" disabled>ピクチャーインピクチャーで表示</button>
-  <br>
-  または、右クリックしてピクチャーインピクチャーで表示
-  <br>
-  ピクチャーインピクチャー表示中は、メディアコントロール（キーボードメディアキーや通知など）の「前/次のトラック」操作でページ送りできます。
-</div>
-<video id="video"></video>
-<div id="debug"></div>
-<canvas id="canvas" style="display:none;"></canvas>
+<main>
+  <section class="panel">
+    <label class="section-title" for="image-file">表示する画像を選択（複数選択可）</label>
+    <input type="file" id="image-file" accept="image/*" multiple>
+    <div class="image-settings">
+      <div class="field">
+        <label for="scale-mode">スケール</label>
+        <select id="scale-mode">
+          <option value="fit">フィット（縦横比維持）</option>
+          <option value="fill">フィル（縦横比維持・クロップ）</option>
+          <option value="stretch">ストレッチ（縦横比無視）</option>
+          <option value="original">オリジナルサイズ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="max-width">最大幅（px）</label>
+        <input type="number" id="max-width" value="1920" min="100" max="3840">
+      </div>
+      <div class="field">
+        <label for="max-height">最大高さ（px）</label>
+        <input type="number" id="max-height" value="1080" min="100" max="2160">
+      </div>
+    </div>
+    <div class="image-navigation">
+      <button id="btn-prev" disabled>&laquo; 前へ</button>
+      <span id="image-label">画像未選択</span>
+      <button id="btn-next" disabled>次へ &raquo;</button>
+      <button id="btn-clear-all" disabled>すべて削除</button>
+    </div>
+    <h2 class="section-title">画像一覧</h2>
+    <p class="hint">クリックで選択、ドラッグ&amp;ドロップで並べ替え、✕で削除</p>
+    <div id="thumbnail-list"></div>
+  </section>
+  <section class="panel">
+    <h2 class="section-title">画像セットの保存・読み込み</h2>
+    <div class="storage-grid">
+      <div class="field">
+        <label for="save-name">保存名</label>
+        <div class="control-row">
+          <input id="save-name" type="text">
+          <button id="btn-save" type="button">保存</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="saved-images">保存した画像セット</label>
+        <div class="control-row">
+          <select id="saved-images">
+            <option value="">選択してください</option>
+          </select>
+          <button id="btn-load" type="button">読み込み</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 class="section-title">プレビュー</h2>
+    <div class="preview">
+      <video id="video" src="test.mp4"></video>
+    </div>
+    <div class="preview-actions">
+      <button id="btn-pinp" class="primary" disabled>ピクチャーインピクチャーで表示</button>
+      <p>または、右クリックしてピクチャーインピクチャーで表示</p>
+    </div>
+    <p class="hint">ピクチャーインピクチャー表示中は、メディアコントロール（キーボードメディアキーや通知など）の「前/次のトラック」操作でページ送りできます。</p>
+  </section>
+  <div id="debug"></div>
+  <canvas id="canvas" style="display:none;"></canvas>
+  <!--<video id="dummy-video" src="test.mp4"></video>-->
+</main>
 </body>
 </html>

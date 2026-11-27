@@ -148,6 +148,11 @@ button:hover {
   background: #3c6179;
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 button.primary {
   border-color: #67c4ea;
   color: #10202d;
@@ -187,6 +192,102 @@ video {
   font-size: 0.85rem;
 }
 
+.image-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.image-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+#image-label {
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 8px 0;
+  color: #b7c8d8;
+  font-size: 0.85rem;
+}
+
+#thumbnail-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 40px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid #34495e;
+  border-radius: 6px;
+  background: #101b28;
+}
+
+.thumbnail-item {
+  position: relative;
+  width: 120px;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #263b51;
+  cursor: grab;
+  user-select: none;
+}
+
+.thumbnail-item.selected {
+  border-color: #67c4ea;
+}
+
+.thumbnail-item.dragging {
+  opacity: 0.4;
+}
+
+.thumbnail-item.drag-over {
+  border-color: #e2a04a;
+}
+
+.thumbnail-img {
+  display: block;
+  width: 100%;
+  height: 80px;
+  object-fit: contain;
+  border-radius: 2px;
+  background: #0c121b;
+}
+
+.thumbnail-name {
+  overflow: hidden;
+  margin-top: 4px;
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thumbnail-delete {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #101722dd;
+  font-size: 12px;
+}
+
+.thumbnail-delete:hover {
+  background: #b6344b;
+}
+
 @media (max-width: 600px) {
   body {
     padding: 24px 12px 40px;
@@ -198,6 +299,14 @@ video {
 
   .storage-grid {
     grid-template-columns: 1fr;
+  }
+
+  .image-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .image-settings .field:first-child {
+    grid-column: 1 / -1;
   }
 
   .preview-actions button {

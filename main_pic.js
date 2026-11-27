@@ -6,8 +6,9 @@ let currentIndex = -1;
 /* ==================== IndexedDB 永続化 ==================== */
 
 const DB_NAME = "ff14StickyImageDB";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = "images";
+const SNAPSHOT_STORE = "snapshots";
 let dbPromise = null;
 
 /** IndexedDBを開く（初回のみ作成・以降はキャッシュしたPromiseを返す） */
@@ -18,14 +19,152 @@ function openDB(){
         req.onupgradeneeded = ( ev ) => {
             const db = ev.target.result;
             if( !db.objectStoreNames.contains( STORE_NAME ) ){
-                const store = db.createObjectStore( STORE_NAME, { keyPath: "id", autoIncrement: true } );
-                store.createIndex( "order", "order", { unique: false } );
+                const store = db.createObjectStore( STORE_NAME, {keyPath: "id", autoIncrement: true} );
+                store.createIndex( "order", "order", {unique: false} );
+            }
+            if( !db.objectStoreNames.contains( SNAPSHOT_STORE ) ){
+                db.createObjectStore( SNAPSHOT_STORE, {keyPath: "name"} );
             }
         };
+        req.onsuccess = () => {
+            req.result.onversionchange = () => {
+                req.result.close();
+                dbPromise = null;
+            };
+            resolve( req.result );
+        };
+        req.onerror = () => reject( req.error );
+        req.onblocked = () => alert( "保存データを更新できません。他のタブで開いている画像版を閉じてください。" );
+    } );
+    return dbPromise;
+}
+
+function snapshotError( error ){
+    console.error( "画像セットの保存データを操作できませんでした", error );
+    alert( "画像セットの保存データを操作できませんでした。ブラウザの保存設定や保存容量を確認してください。" );
+}
+
+async function getSnapshots(){
+    const db = await openDB();
+    return new Promise( ( resolve, reject ) => {
+        const tx = db.transaction( SNAPSHOT_STORE, "readonly" );
+        const req = tx.objectStore( SNAPSHOT_STORE ).getAll();
         req.onsuccess = () => resolve( req.result );
         req.onerror = () => reject( req.error );
     } );
-    return dbPromise;
+}
+
+function updateSnapshots( snapshots, selectedName = "" ){
+    const select = document.querySelector( "#saved-images" );
+    select.replaceChildren( new Option( "選択してください", "" ) );
+    for( const snapshot of snapshots ){
+        select.add( new Option( snapshot.name, snapshot.name ) );
+    }
+    select.value = selectedName;
+}
+
+async function saveSnapshot(){
+    const name = document.querySelector( "#save-name" ).value.trim();
+    if( !name ){
+        alert( "保存名を入力してください。" );
+        return;
+    }
+    if( images.length === 0 || currentIndex < 0 ){
+        alert( "保存する画像を選択してください。" );
+        return;
+    }
+    try{
+        const snapshots = await getSnapshots();
+        if( snapshots.some( ( snapshot ) => snapshot.name === name ) &&
+            !confirm( `「${name}」を上書きしますか？` ) ){
+            return;
+        }
+        const snapshot = {
+            name,
+            images: images.map( ( entry ) => ({
+                name: entry.file.name,
+                type: entry.file.type,
+                blob: entry.blob
+            }) ),
+            currentIndex,
+            scaleMode: document.querySelector( "#scale-mode" ).value,
+            maxWidth: document.querySelector( "#max-width" ).value,
+            maxHeight: document.querySelector( "#max-height" ).value
+        };
+        const db = await openDB();
+        await new Promise( ( resolve, reject ) => {
+            const tx = db.transaction( SNAPSHOT_STORE, "readwrite" );
+            tx.objectStore( SNAPSHOT_STORE ).put( snapshot );
+            tx.oncomplete = resolve;
+            tx.onabort = () => reject( tx.error );
+        } );
+        document.querySelector( "#save-name" ).value = name;
+        updateSnapshots( await getSnapshots(), name );
+    }catch( error ){
+        snapshotError( error );
+    }
+}
+
+async function loadSnapshot(){
+    const name = document.querySelector( "#saved-images" ).value;
+    if( !name ){
+        alert( "読み込む画像セットを選択してください。" );
+        return;
+    }
+    if( images.length > 0 && !confirm( "現在の画像一覧を置き換えます。よろしいですか？" ) ){
+        return;
+    }
+    let entries = [];
+    try{
+        const snapshots = await getSnapshots();
+        const snapshot = snapshots.find( ( item ) => item.name === name );
+        if( !snapshot ){
+            alert( "選択した画像セットが見つかりません。ページを再読み込みしてください。" );
+            return;
+        }
+        if( !Array.isArray( snapshot.images ) || snapshot.images.length === 0 ||
+            !snapshot.images.every( ( item ) => item && typeof item.name === "string" &&
+                typeof item.type === "string" && item.blob instanceof Blob ) ||
+            !Number.isInteger( snapshot.currentIndex ) || snapshot.currentIndex < 0 ||
+            snapshot.currentIndex >= snapshot.images.length ||
+            !["fit", "fill", "stretch", "original"].includes( snapshot.scaleMode ) ||
+            typeof snapshot.maxWidth !== "string" || typeof snapshot.maxHeight !== "string" ){
+            throw new Error( "保存データの形式が正しくありません。" );
+        }
+        for( const [order, item] of snapshot.images.entries() ){
+            const url = URL.createObjectURL( item.blob );
+            const entry = {id: null, order, file: {name: item.name, type: item.type}, blob: item.blob, img: new Image(), url};
+            entries.push( entry );
+            await new Promise( ( resolve, reject ) => {
+                entry.img.onload = resolve;
+                entry.img.onerror = () => reject( new Error( `画像を読み込めません: ${item.name}` ) );
+                entry.img.src = url;
+            } );
+        }
+        const db = await openDB();
+        await new Promise( ( resolve, reject ) => {
+            const tx = db.transaction( STORE_NAME, "readwrite" );
+            const store = tx.objectStore( STORE_NAME );
+            store.clear();
+            for( const entry of entries ){
+                const req = store.add( {order: entry.order, name: entry.file.name, type: entry.file.type, blob: entry.blob} );
+                req.onsuccess = () => { entry.id = req.result; };
+            }
+            tx.oncomplete = resolve;
+            tx.onabort = () => reject( tx.error );
+        } );
+        images.forEach( ( entry ) => URL.revokeObjectURL( entry.url ) );
+        images = entries;
+        entries = [];
+        document.querySelector( "#scale-mode" ).value = snapshot.scaleMode;
+        document.querySelector( "#max-width" ).value = snapshot.maxWidth;
+        document.querySelector( "#max-height" ).value = snapshot.maxHeight;
+        document.querySelector( "#save-name" ).value = name;
+        showImage( snapshot.currentIndex );
+    }catch( error ){
+        entries.forEach( ( entry ) => URL.revokeObjectURL( entry.url ) );
+        snapshotError( error );
+    }
 }
 
 /**
@@ -56,7 +195,10 @@ async function dbUpdateOrder( id, order ){
         const getReq = store.get( id );
         getReq.onsuccess = () => {
             const record = getReq.result;
-            if( !record ){ resolve(); return; }
+            if( !record ){
+                resolve();
+                return;
+            }
             record.order = order;
             const putReq = store.put( record );
             putReq.onsuccess = () => resolve();
@@ -125,31 +267,38 @@ function drawImage( img ){
     if( scaleMode === "original" ){
         canvasW = img.naturalWidth;
         canvasH = img.naturalHeight;
-        drawX = 0; drawY = 0;
-        drawW = img.naturalWidth; drawH = img.naturalHeight;
-    } else if( scaleMode === "stretch" ){
+        drawX = 0;
+        drawY = 0;
+        drawW = img.naturalWidth;
+        drawH = img.naturalHeight;
+    }else if( scaleMode === "stretch" ){
         canvasW = maxWidth;
         canvasH = maxHeight;
-        drawX = 0; drawY = 0;
-        drawW = maxWidth; drawH = maxHeight;
-    } else if( scaleMode === "fit" ){
+        drawX = 0;
+        drawY = 0;
+        drawW = maxWidth;
+        drawH = maxHeight;
+    }else if( scaleMode === "fit" ){
         const ratio = Math.min( maxWidth / img.naturalWidth, maxHeight / img.naturalHeight );
         drawW = Math.round( img.naturalWidth * ratio );
         drawH = Math.round( img.naturalHeight * ratio );
         canvasW = drawW;
         canvasH = drawH;
-        drawX = 0; drawY = 0;
-    } else { // fill (crop)
+        drawX = 0;
+        drawY = 0;
+    }else{ // fill (crop)
         const ratio = Math.max( maxWidth / img.naturalWidth, maxHeight / img.naturalHeight );
         canvasW = maxWidth;
         canvasH = maxHeight;
-        drawX = 0; drawY = 0;
-        drawW = maxWidth; drawH = maxHeight;
+        drawX = 0;
+        drawY = 0;
+        drawW = maxWidth;
+        drawH = maxHeight;
         // ソース領域を中央クロップ
         srcW = maxWidth / ratio;
         srcH = maxHeight / ratio;
-        srcX = ( img.naturalWidth - srcW ) / 2;
-        srcY = ( img.naturalHeight - srcH ) / 2;
+        srcX = (img.naturalWidth - srcW) / 2;
+        srcY = (img.naturalHeight - srcH) / 2;
     }
 
     canvas.width = canvasW;
@@ -188,14 +337,14 @@ async function loadFiles( fileList ){
         const order = maxOrder;
         const url = URL.createObjectURL( file );
         const img = new Image();
-        const entry = { id: null, order, file, img: null, url };
+        const entry = {id: null, order, file, blob: file, img: null, url};
         images.push( entry );
         renderThumbnailList();
 
-        try {
-            const id = await dbAdd( { order, name: file.name, type: file.type, blob: file } );
+        try{
+            const id = await dbAdd( {order, name: file.name, type: file.type, blob: file} );
             entry.id = id;
-        } catch( e ){
+        }catch( e ){
             console.error( "画像の保存に失敗しました", e );
         }
 
@@ -206,6 +355,7 @@ async function loadFiles( fileList ){
                 if( currentIndex === -1 ){
                     showImage( images.indexOf( entry ) );
                 }
+                updateUI();
                 renderThumbnailList();
                 resolve();
             };
@@ -218,18 +368,18 @@ async function loadFiles( fileList ){
 /** ページ読み込み時にIndexedDBから画像一覧を復元する */
 async function restoreFromDB(){
     let records;
-    try {
+    try{
         records = await dbGetAllOrdered();
-    } catch( e ){
+    }catch( e ){
         console.error( "画像の復元に失敗しました", e );
         return;
     }
 
-    records.forEach( ( rec ) => {
+    await Promise.all( records.map( ( rec ) => new Promise( ( resolve ) => {
         const url = URL.createObjectURL( rec.blob );
         const img = new Image();
         // 復元時はFileオブジェクトが無いためname/typeのみ持つ疑似ファイル情報を使う
-        const entry = { id: rec.id, order: rec.order, file: { name: rec.name, type: rec.type }, img: null, url };
+        const entry = {id: rec.id, order: rec.order, file: {name: rec.name, type: rec.type}, blob: rec.blob, img: null, url};
         images.push( entry );
         img.onload = () => {
             entry.img = img;
@@ -237,9 +387,14 @@ async function restoreFromDB(){
                 showImage( images.indexOf( entry ) );
             }
             renderThumbnailList();
+            resolve();
+        };
+        img.onerror = () => {
+            console.error( "画像の復元に失敗しました", rec.name );
+            resolve();
         };
         img.src = url;
-    } );
+    } ) ) );
 
     renderThumbnailList();
 }
@@ -249,13 +404,13 @@ async function restoreFromDB(){
  * @param {number} index
  */
 async function deleteImage( index ){
-    const entry = images[ index ];
+    const entry = images[index];
     if( !entry ) return;
 
     if( entry.id != null ){
-        try {
+        try{
             await dbDelete( entry.id );
-        } catch( e ){
+        }catch( e ){
             console.error( "画像の削除に失敗しました", e );
         }
     }
@@ -265,10 +420,10 @@ async function deleteImage( index ){
     if( images.length === 0 ){
         currentIndex = -1;
         clearCanvas();
-    } else if( currentIndex === index ){
+    }else if( currentIndex === index ){
         currentIndex = -1;
         showImage( Math.min( index, images.length - 1 ) );
-    } else if( currentIndex > index ){
+    }else if( currentIndex > index ){
         currentIndex--;
     }
 
@@ -278,9 +433,9 @@ async function deleteImage( index ){
 
 /** すべての画像を削除する（DBもクリア） */
 async function clearAllImages(){
-    try {
+    try{
         await dbClear();
-    } catch( e ){
+    }catch( e ){
         console.error( "画像の全削除に失敗しました", e );
     }
     images.forEach( ( e ) => URL.revokeObjectURL( e.url ) );
@@ -301,9 +456,9 @@ async function moveImage( fromIndex, toIndex ){
     if( toIndex < 0 || toIndex >= images.length ) return;
     if( fromIndex === toIndex ) return;
 
-    const currentEntry = currentIndex >= 0 ? images[ currentIndex ] : null;
+    const currentEntry = currentIndex >= 0 ? images[currentIndex] : null;
 
-    const [ moved ] = images.splice( fromIndex, 1 );
+    const [moved] = images.splice( fromIndex, 1 );
     images.splice( toIndex, 0, moved );
 
     if( currentEntry ){
@@ -318,9 +473,9 @@ async function moveImage( fromIndex, toIndex ){
         }
     } );
 
-    try {
+    try{
         await Promise.all( updates );
-    } catch( e ){
+    }catch( e ){
         console.error( "並び順の保存に失敗しました", e );
     }
 
@@ -337,7 +492,7 @@ function showImage( index ){
     if( index < 0 ) index = images.length - 1;
     if( index >= images.length ) index = 0;
 
-    const entry = images[ index ];
+    const entry = images[index];
     if( !entry || !entry.img ) return;
 
     currentIndex = index;
@@ -361,8 +516,8 @@ function showNextImage(){
 
 /** 現在の画像を再描画（スケール設定変更時など） */
 function redraw(){
-    if( currentIndex >= 0 && images[ currentIndex ] && images[ currentIndex ].img ){
-        drawImage( images[ currentIndex ].img );
+    if( currentIndex >= 0 && images[currentIndex] && images[currentIndex].img ){
+        drawImage( images[currentIndex].img );
     }
 }
 
@@ -384,8 +539,8 @@ function updateUI(){
         return;
     }
 
-    const entry = images[ currentIndex ];
-    label.textContent = `${ currentIndex + 1 } / ${ images.length } : ${ entry.file.name }`;
+    const entry = images[currentIndex];
+    label.textContent = `${currentIndex + 1} / ${images.length} : ${entry.file.name}`;
     btnPrev.disabled = images.length <= 1;
     btnNext.disabled = images.length <= 1;
     btnPinp.disabled = false;
@@ -404,7 +559,7 @@ function renderThumbnailList(){
 
     images.forEach( ( entry, index ) => {
         const item = document.createElement( "div" );
-        item.className = "thumbnail-item" + ( index === currentIndex ? " selected" : "" );
+        item.className = "thumbnail-item" + (index === currentIndex ? " selected" : "");
         item.draggable = true;
         item.dataset.index = String( index );
         item.title = entry.file.name;
@@ -427,7 +582,7 @@ function renderThumbnailList(){
         delBtn.title = "この画像を削除";
         delBtn.addEventListener( "click", ( ev ) => {
             ev.stopPropagation();
-            deleteImage( index );
+            runImageOperation( () => deleteImage( index ) );
         } );
         item.appendChild( delBtn );
 
@@ -461,7 +616,7 @@ function renderThumbnailList(){
                 : parseInt( ev.dataTransfer.getData( "text/plain" ), 10 );
             const toIndex = index;
             if( !isNaN( fromIndex ) && fromIndex !== toIndex ){
-                moveImage( fromIndex, toIndex );
+                runImageOperation( () => moveImage( fromIndex, toIndex ) );
             }
         } );
 
@@ -471,17 +626,17 @@ function renderThumbnailList(){
 
 /** Media Session APIのメタデータを更新する */
 function updateMediaSessionMetadata(){
-    if( !( "mediaSession" in navigator ) ) return;
+    if( !("mediaSession" in navigator) ) return;
 
-    const entry = images[ currentIndex ];
+    const entry = images[currentIndex];
     if( !entry ) return;
 
     navigator.mediaSession.metadata = new MediaMetadata( {
         title: entry.file.name,
-        artist: `${ currentIndex + 1 } / ${ images.length }`,
+        artist: `${currentIndex + 1} / ${images.length}`,
         album: "FF14 Sticky Image.js",
         artwork: [
-            { src: entry.url, sizes: "512x512", type: entry.file.type || "image/png" },
+            {src: entry.url, sizes: "512x512", type: entry.file.type || "image/png"},
         ],
     } );
 }
@@ -490,12 +645,29 @@ function updateMediaSessionMetadata(){
 function setupMediaSession(){
     if( !( "mediaSession" in navigator ) ) return;
 
+    navigator.mediaSession.metadata = new MediaMetadata({
+        title: 'ライブ配信中',
+        artist: 'ユーザー名',
+        album: 'WebRTC 通信',
+    });
+    navigator.mediaSession.playbackState = "playing";
+
     navigator.mediaSession.setActionHandler( "previoustrack", () => {
         showPrevImage();
     } );
     navigator.mediaSession.setActionHandler( "nexttrack", () => {
         showNextImage();
     } );
+}
+
+async function runImageOperation( operation ){
+    const main = document.querySelector( "main" );
+    main.inert = true;
+    try{
+        await operation();
+    }finally{
+        main.inert = false;
+    }
 }
 
 window.addEventListener( "load", () => {
@@ -509,12 +681,16 @@ window.addEventListener( "load", () => {
     video.muted = true;
     video.play();
 
+    // let dummy = document.querySelector( "#dummy-video" );
+    // dummy.muted = true;
+    // dummy.play();
+
     setupMediaSession();
 
     document.querySelector( "#image-file" ).addEventListener( "change", ( ev ) => {
         const files = ev.target.files;
         if( files && files.length > 0 ){
-            loadFiles( files );
+            runImageOperation( () => loadFiles( files ) );
         }
         ev.target.value = "";
     } );
@@ -525,6 +701,8 @@ window.addEventListener( "load", () => {
 
     document.querySelector( "#btn-prev" ).addEventListener( "click", showPrevImage );
     document.querySelector( "#btn-next" ).addEventListener( "click", showNextImage );
+    document.querySelector( "#btn-save" ).addEventListener( "click", () => runImageOperation( saveSnapshot ) );
+    document.querySelector( "#btn-load" ).addEventListener( "click", () => runImageOperation( loadSnapshot ) );
 
     document.querySelector( "#btn-pinp" ).addEventListener( "click", () => {
         video.requestPictureInPicture();
@@ -535,11 +713,18 @@ window.addEventListener( "load", () => {
         btnClearAll.addEventListener( "click", () => {
             if( images.length === 0 ) return;
             if( confirm( "すべての画像を削除します。よろしいですか？" ) ){
-                clearAllImages();
+                runImageOperation( clearAllImages );
             }
         } );
     }
 
     // IndexedDBから前回の画像一覧を復元する
-    restoreFromDB();
+    runImageOperation( async () => {
+        await restoreFromDB();
+        try{
+            updateSnapshots( await getSnapshots() );
+        }catch( error ){
+            snapshotError( error );
+        }
+    } );
 } );
