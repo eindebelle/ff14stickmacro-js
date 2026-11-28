@@ -41,6 +41,17 @@
     </div>
   </section>
   <section class="panel">
+    <h2 class="section-title">ペン書き</h2>
+    <div class="pen-tools">
+      <div id="pen-colors" class="pen-colors"></div>
+      <label>太さ <input id="pen-width" type="range" min="1" max="30" value="4"></label>
+      <button id="btn-undo" type="button" disabled>元に戻す</button>
+      <button id="btn-clear" type="button" disabled>全消去</button>
+    </div>
+    <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+    <ul id="stroke-list" class="stroke-list"></ul>
+  </section>
+  <section class="panel">
     <h2 class="section-title">プレビュー</h2>
     <div class="preview">
       <video id="video"></video>
@@ -51,7 +62,6 @@
     </div>
   </section>
   <div id="debug"></div>
-  <canvas id="canvas" style="display:none;"></canvas>
 </main>
 </body>
 </html>
