@@ -1,4 +1,126 @@
 let current_image = null;
+const COLORS = [
+    ["白", "#ffffff"], ["黒", "#000000"], ["赤", "#ff2020"], ["橙", "#ff9a00"],
+    ["黄", "#ffe600"], ["緑", "#20c020"], ["青", "#2080ff"], ["藍", "#3a2fa8"], ["紫", "#a030d0"]
+];
+let pen_color = COLORS[2][1];
+let strokes = [];       // {color, width, points:[[x,y]]} 座標は元画像のピクセル基準
+let history = [];       // 元に戻す用のストローク配列スナップショット
+let drawing = null;
+let view_scale = 1;
+
+function snapshot(){
+    history.push( strokes.map( ( s ) => s ) );
+}
+
+function commit( next ){
+    snapshot();
+    strokes = next;
+    refresh_ui();
+    draw();
+}
+
+function undo(){
+    if( history.length ){
+        strokes = history.pop();
+        refresh_ui();
+        draw();
+    }
+}
+
+function refresh_ui(){
+    document.querySelector( "#btn-undo" ).disabled = history.length === 0;
+    document.querySelector( "#btn-clear" ).disabled = strokes.length === 0;
+    const list = document.querySelector( "#stroke-list" );
+    list.replaceChildren( ...strokes.map( ( s, i ) => {
+        const li = document.createElement( "li" );
+        const sw = document.createElement( "span" );
+        sw.className = "swatch";
+        sw.style.background = s.color;
+        const btn = document.createElement( "button" );
+        btn.type = "button";
+        btn.textContent = "削除";
+        btn.addEventListener( "click", () => commit( strokes.filter( ( _, j ) => j !== i ) ) );
+        li.append( sw, `ストローク${i + 1}`, btn );
+        return li;
+    } ) );
+}
+
+function draw_stroke( ctx, s ){
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineWidth = s.width;
+    ctx.lineCap = ctx.lineJoin = "round";
+    const p = s.points;
+    if( p.length === 1 ){
+        ctx.beginPath();
+        ctx.arc( p[0][0], p[0][1], s.width / 2, 0, Math.PI * 2 );
+        ctx.fill();
+        return;
+    }
+    ctx.beginPath();
+    ctx.moveTo( p[0][0], p[0][1] );
+    for( const q of p.slice( 1 ) ){
+        ctx.lineTo( q[0], q[1] );
+    }
+    ctx.stroke();
+}
+
+function canvas_point( ev ){
+    const canvas = document.querySelector( "#canvas" );
+    const r = canvas.getBoundingClientRect();
+    return [ ( ev.clientX - r.left ) * canvas.width / r.width / view_scale, ( ev.clientY - r.top ) * canvas.height / r.height / view_scale ];
+}
+
+function setup_pen(){
+    const box = document.querySelector( "#pen-colors" );
+    for( const [name, color] of COLORS ){
+        const b = document.createElement( "button" );
+        b.type = "button";
+        b.title = name;
+        b.style.background = color;
+        b.classList.toggle( "active", color === pen_color );
+        b.addEventListener( "click", () => {
+            pen_color = color;
+            box.querySelectorAll( "button" ).forEach( ( x ) => x.classList.toggle( "active", x === b ) );
+        } );
+        box.append( b );
+    }
+    const canvas = document.querySelector( "#canvas" );
+    canvas.addEventListener( "pointerdown", ( ev ) => {
+        if( !current_image || ( ev.pointerType === "mouse" && ev.button !== 0 ) ){
+            return;
+        }
+        canvas.setPointerCapture( ev.pointerId );
+        const scale = canvas.width / canvas.getBoundingClientRect().width / view_scale;
+        drawing = { color: pen_color, width: Number( document.querySelector( "#pen-width" ).value ) * scale, points: [canvas_point( ev )] };
+        draw();
+    } );
+    canvas.addEventListener( "pointermove", ( ev ) => {
+        if( drawing ){
+            drawing.points.push( canvas_point( ev ) );
+            draw();
+        }
+    } );
+    const finish = () => {
+        if( drawing ){
+            const s = drawing;
+            drawing = null;
+            commit( [...strokes, s] );
+        }
+    };
+    canvas.addEventListener( "pointerup", finish );
+    canvas.addEventListener( "pointercancel", finish );
+    document.querySelector( "#btn-undo" ).addEventListener( "click", undo );
+    document.querySelector( "#btn-clear" ).addEventListener( "click", () => commit( [] ) );
+    document.addEventListener( "keydown", ( ev ) => {
+        if( ( ev.ctrlKey || ev.metaKey ) && ev.key === "z" && !/INPUT|TEXTAREA|SELECT/.test( ev.target.tagName ) ){
+            ev.preventDefault();
+            undo();
+        }
+    } );
+    refresh_ui();
+}
 
 function draw(){
     const canvas = document.querySelector( "#canvas" );
@@ -21,7 +143,14 @@ function draw(){
     }
     canvas.width = Math.round( current_image.width * scale );
     canvas.height = Math.round( current_image.height * scale );
+    view_scale = scale;
     ctx.drawImage( current_image, 0, 0, canvas.width, canvas.height );
+    ctx.save();
+    ctx.scale( scale, scale );
+    for( const s of drawing ? [...strokes, drawing] : strokes ){
+        draw_stroke( ctx, s );
+    }
+    ctx.restore();
 }
 
 function load_image_blob( blob ){
@@ -48,6 +177,7 @@ window.addEventListener( "load", () => {
     video.muted = true;
     video.play();
 
+    setup_pen();
     draw();
 
     document.querySelector( "#image-file" ).addEventListener( "change", ( ev ) => {
