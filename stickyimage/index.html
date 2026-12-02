@@ -48,7 +48,8 @@
       <button id="btn-undo" type="button" disabled>元に戻す</button>
       <button id="btn-clear" type="button" disabled>全消去</button>
     </div>
-    <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+    <div class="canvas-wrap"><div class="canvas-layer"><canvas id="canvas"></canvas><canvas id="stroke-highlight" aria-hidden="true"></canvas></div></div>
+    <p>ストロークにマウスを重ねると、対応する線が強調表示されます。</p>
     <ul id="stroke-list" class="stroke-list"></ul>
   </section>
   <section class="panel">

@@ -8,6 +8,8 @@ let strokes = [];       // {color, width, points:[[x,y]]} 座標は元画像の�
 let history = [];       // 元に戻す用のストローク配列スナップショット
 let drawing = null;
 let view_scale = 1;
+let hovered_stroke = null;
+let focused_stroke = null;
 
 function snapshot(){
     history.push( strokes.map( ( s ) => s ) );
@@ -29,6 +31,8 @@ function undo(){
 }
 
 function refresh_ui(){
+    hovered_stroke = null;
+    focused_stroke = null;
     document.querySelector( "#btn-undo" ).disabled = history.length === 0;
     document.querySelector( "#btn-clear" ).disabled = strokes.length === 0;
     const list = document.querySelector( "#stroke-list" );
@@ -40,7 +44,28 @@ function refresh_ui(){
         const btn = document.createElement( "button" );
         btn.type = "button";
         btn.textContent = "削除";
+        btn.setAttribute( "aria-label", `ストローク${i + 1}を削除` );
         btn.addEventListener( "click", () => commit( strokes.filter( ( _, j ) => j !== i ) ) );
+        li.addEventListener( "pointerenter", ( ev ) => {
+            if( ev.pointerType === "mouse" ){
+                hovered_stroke = s;
+                draw_highlight();
+            }
+        } );
+        li.addEventListener( "pointerleave", ( ev ) => {
+            if( ev.pointerType === "mouse" ){
+                hovered_stroke = null;
+                draw_highlight();
+            }
+        } );
+        btn.addEventListener( "focus", () => {
+            focused_stroke = s;
+            draw_highlight();
+        } );
+        btn.addEventListener( "blur", () => {
+            focused_stroke = null;
+            draw_highlight();
+        } );
         li.append( sw, `ストローク${i + 1}`, btn );
         return li;
     } ) );
@@ -64,6 +89,27 @@ function draw_stroke( ctx, s ){
         ctx.lineTo( q[0], q[1] );
     }
     ctx.stroke();
+}
+
+function draw_highlight(){
+    const canvas = document.querySelector( "#canvas" );
+    const overlay = document.querySelector( "#stroke-highlight" );
+    if( overlay.width !== canvas.width || overlay.height !== canvas.height ){
+        overlay.width = canvas.width;
+        overlay.height = canvas.height;
+    }
+    const ctx = overlay.getContext( "2d" );
+    ctx.clearRect( 0, 0, overlay.width, overlay.height );
+    const stroke = hovered_stroke || focused_stroke;
+    if( !current_image || !stroke ){
+        return;
+    }
+    ctx.save();
+    ctx.scale( view_scale, view_scale );
+    draw_stroke( ctx, { ...stroke, color: "#000000", width: stroke.width + 8 / view_scale } );
+    draw_stroke( ctx, { ...stroke, color: "#ffffff", width: stroke.width + 4 / view_scale } );
+    draw_stroke( ctx, stroke );
+    ctx.restore();
 }
 
 function canvas_point( ev ){
@@ -133,6 +179,7 @@ function draw(){
         ctx.font = '24px "M PLUS 1p"';
         ctx.fillStyle = "#67c4ea";
         ctx.fillText( "画像を選択してください", 10, 55 );
+        draw_highlight();
         return;
     }
     const mode = document.querySelector( "#scale-mode" ).value;
@@ -151,6 +198,7 @@ function draw(){
         draw_stroke( ctx, s );
     }
     ctx.restore();
+    draw_highlight();
 }
 
 function load_image_blob( blob ){
